@@ -1,169 +1,26 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useStore } from '@/store';
 import { mockCameras } from '@/services/mockData';
-import { motion } from 'framer-motion';
-import { Camera, Circle, AlertTriangle, Maximize2, Image as ImageIcon } from 'lucide-react';
+import { Camera, Circle, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-
-interface DetectedPerson {
-  id: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  label: string;
-  confidence: number;
-  suspicious: boolean;
-}
+import shopliftingVideo from '@/assets/shoplifting.mp4';
 
 export default function SurveillancePage() {
   const { alerts } = useStore();
   const [activeCam, setActiveCam] = useState('cam1');
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const animFrameRef = useRef<number>(0);
-  const [persons, setPersons] = useState<DetectedPerson[]>([]);
   const [snapshots, setSnapshots] = useState<string[]>([]);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [hasCamera, setHasCamera] = useState(false);
-
-  // Try to get camera
-  useEffect(() => {
-    navigator.mediaDevices?.getUserMedia({ video: true })
-      .then((stream) => {
-        if (videoRef.current) { videoRef.current.srcObject = stream; setHasCamera(true); }
-      })
-      .catch(() => setHasCamera(false));
-    return () => {
-      if (videoRef.current?.srcObject) {
-        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, []);
-
-  // Simulated person detection
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const count = 1 + Math.floor(Math.random() * 3);
-      const newPersons: DetectedPerson[] = Array.from({ length: count }, (_, i) => ({
-        id: `person-${i}`,
-        x: 50 + Math.random() * 500,
-        y: 50 + Math.random() * 250,
-        width: 60 + Math.random() * 40,
-        height: 120 + Math.random() * 60,
-        label: Math.random() > 0.7 ? 'Suspicious' : 'Person',
-        confidence: 60 + Math.floor(Math.random() * 40),
-        suspicious: Math.random() > 0.7,
-      }));
-      setPersons(newPersons);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [activeCam]);
-
-  // Draw canvas overlay
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const draw = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Draw simulated background noise
-      const time = Date.now() / 1000;
-      ctx.fillStyle = `hsla(220, 20%, ${8 + Math.sin(time) * 2}%, 0.95)`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // Grid overlay
-      ctx.strokeStyle = 'hsla(217, 91%, 60%, 0.06)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x < canvas.width; x += 40) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
-      }
-      for (let y = 0; y < canvas.height; y += 40) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
-      }
-
-      // Camera info overlay
-      const cam = mockCameras.find((c) => c.id === activeCam);
-      ctx.fillStyle = 'hsla(0, 0%, 100%, 0.8)';
-      ctx.font = '12px Inter, monospace';
-      ctx.fillText(`📹 ${cam?.name || ''} — ${cam?.location || ''}`, 12, 24);
-      ctx.fillText(`${new Date().toLocaleTimeString()}`, canvas.width - 80, 24);
-
-      // Recording indicator
-      ctx.fillStyle = `hsla(0, 84%, 60%, ${0.5 + Math.sin(time * 3) * 0.5})`;
-      ctx.beginPath();
-      ctx.arc(canvas.width - 90, 19, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'hsla(0, 84%, 60%, 0.9)';
-      ctx.fillText('REC', canvas.width - 82, 24);
-
-      // Draw bounding boxes
-      persons.forEach((p) => {
-        const color = p.suspicious ? 'hsla(0, 84%, 60%, 0.9)' : 'hsla(142, 71%, 45%, 0.7)';
-        const bgColor = p.suspicious ? 'hsla(0, 84%, 60%, 0.15)' : 'hsla(142, 71%, 45%, 0.08)';
-
-        // Box fill
-        ctx.fillStyle = bgColor;
-        ctx.fillRect(p.x, p.y, p.width, p.height);
-
-        // Box border
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.setLineDash(p.suspicious ? [] : [5, 5]);
-        ctx.strokeRect(p.x, p.y, p.width, p.height);
-        ctx.setLineDash([]);
-
-        // Corner accents
-        const cornerLen = 10;
-        ctx.lineWidth = 3;
-        // Top-left
-        ctx.beginPath(); ctx.moveTo(p.x, p.y + cornerLen); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x + cornerLen, p.y); ctx.stroke();
-        // Top-right
-        ctx.beginPath(); ctx.moveTo(p.x + p.width - cornerLen, p.y); ctx.lineTo(p.x + p.width, p.y); ctx.lineTo(p.x + p.width, p.y + cornerLen); ctx.stroke();
-        // Bottom-left
-        ctx.beginPath(); ctx.moveTo(p.x, p.y + p.height - cornerLen); ctx.lineTo(p.x, p.y + p.height); ctx.lineTo(p.x + cornerLen, p.y + p.height); ctx.stroke();
-        // Bottom-right
-        ctx.beginPath(); ctx.moveTo(p.x + p.width - cornerLen, p.y + p.height); ctx.lineTo(p.x + p.width, p.y + p.height); ctx.lineTo(p.x + p.width, p.y + p.height - cornerLen); ctx.stroke();
-
-        // Label
-        const label = `${p.label} ${p.confidence}%`;
-        ctx.font = 'bold 11px Inter, monospace';
-        const tw = ctx.measureText(label).width;
-        ctx.fillStyle = color;
-        ctx.fillRect(p.x, p.y - 20, tw + 12, 18);
-        ctx.fillStyle = '#fff';
-        ctx.fillText(label, p.x + 6, p.y - 6);
-
-        // Pulse effect for suspicious
-        if (p.suspicious) {
-          const pulse = Math.sin(time * 4) * 0.3 + 0.3;
-          ctx.strokeStyle = `hsla(0, 84%, 60%, ${pulse})`;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(p.x - 4, p.y - 4, p.width + 8, p.height + 8);
-        }
-      });
-
-      // Heatmap simulation (subtle)
-      const gradient = ctx.createRadialGradient(350, 200, 20, 350, 200, 150);
-      gradient.addColorStop(0, 'hsla(0, 100%, 50%, 0.08)');
-      gradient.addColorStop(0.5, 'hsla(38, 100%, 50%, 0.04)');
-      gradient.addColorStop(1, 'transparent');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      animFrameRef.current = requestAnimationFrame(draw);
-    };
-
-    draw();
-    return () => cancelAnimationFrame(animFrameRef.current);
-  }, [persons, activeCam]);
+  const streamVideoRef = useRef<HTMLVideoElement>(null);
 
   const takeSnapshot = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const video = streamVideoRef.current;
+    if (!video) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/png');
     setSnapshots((prev) => [dataUrl, ...prev].slice(0, 10));
     toast.success('Snapshot captured');
@@ -190,8 +47,21 @@ export default function SurveillancePage() {
         <div className="lg:col-span-3">
           <div className="glass-card overflow-hidden">
             <div className="relative">
-              <canvas ref={canvasRef} width={720} height={420} className="w-full rounded-t-xl" />
-              <video ref={videoRef} autoPlay playsInline muted className="hidden" />
+              <video
+                ref={streamVideoRef}
+                className="absolute inset-0 h-full w-full object-cover rounded-t-xl"
+                src={shopliftingVideo}
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls={false}
+                preload="auto"
+                controlsList="nodownload noremoteplayback noplaybackrate"
+                disablePictureInPicture
+                onContextMenu={(e) => e.preventDefault()}
+              />
+              <div className="w-full rounded-t-xl relative z-10 aspect-[12/7]" />
               {/* Live badge */}
               <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2 py-1 rounded-full bg-destructive/90 text-destructive-foreground text-xs font-medium">
                 <Circle className="w-2 h-2 fill-current animate-pulse" /> LIVE
@@ -219,23 +89,23 @@ export default function SurveillancePage() {
 
         {/* Side Panel */}
         <div className="space-y-4">
-          {/* Detection Stats */}
+          {/* Feed Stats */}
           <div className="glass-card p-4">
             <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-warning" /> Detection Stats
+              <Circle className="w-3 h-3 text-destructive fill-current animate-pulse" /> Feed Status
             </h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Persons Detected</span>
-                <span className="font-medium">{persons.length}</span>
+                <span className="text-muted-foreground">Source</span>
+                <span className="font-medium">Local Demo Video</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Suspicious</span>
-                <span className="font-medium text-destructive">{persons.filter((p) => p.suspicious).length}</span>
+                <span className="text-muted-foreground">Mode</span>
+                <span className="font-medium">Live Stream Preview</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Avg Confidence</span>
-                <span className="font-medium">{persons.length ? Math.round(persons.reduce((s, p) => s + p.confidence, 0) / persons.length) : 0}%</span>
+                <span className="text-muted-foreground">Predictions</span>
+                <span className="font-medium text-muted-foreground">Disabled</span>
               </div>
             </div>
           </div>

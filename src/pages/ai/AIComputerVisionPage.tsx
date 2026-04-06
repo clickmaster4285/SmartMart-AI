@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, Camera, Scan, Target, Layers, ZoomIn } from 'lucide-react';
+import { Eye, Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { useStore } from '@/store';
+import shopliftingVideo from '@/assets/shoplifting.mp4';
 
 interface DetectionZone {
   id: string;
@@ -16,12 +16,14 @@ interface DetectionZone {
 }
 
 export default function AIComputerVisionPage() {
-  const { settings } = useStore();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [confidenceThreshold, setConfidenceThreshold] = useState([70]);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [showZones, setShowZones] = useState(true);
+  const [useLiveCamera, setUseLiveCamera] = useState(true);
+  const [hasCamera, setHasCamera] = useState(false);
   const animRef = useRef<number>(0);
 
   const zones: DetectionZone[] = [
@@ -39,17 +41,73 @@ export default function AIComputerVisionPage() {
   ];
 
   useEffect(() => {
+    let stream: MediaStream | null = null;
+    const v = videoRef.current;
+    if (!v) return;
+
+    const start = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        v.srcObject = stream;
+        await v.play();
+        setHasCamera(true);
+      } catch {
+        setHasCamera(false);
+      }
+    };
+
+    const startDemo = async () => {
+      try {
+        v.srcObject = null;
+        v.src = shopliftingVideo;
+        v.loop = true;
+        v.muted = true;
+        v.playsInline = true;
+        await v.play();
+      } catch {
+        // if autoplay fails, canvas will still render a simulated background
+      }
+    };
+
+    if (useLiveCamera) start();
+    else {
+      setHasCamera(false);
+      startDemo();
+    }
+
+    return () => {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (v.srcObject) v.srcObject = null;
+    };
+  }, [useLiveCamera]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
+    const v = videoRef.current;
 
     const draw = () => {
       const t = Date.now() / 1000;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Background
-      ctx.fillStyle = `hsl(220, 20%, ${7 + Math.sin(t * 0.5) * 1}%)`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Background: webcam if available; otherwise local demo video; fallback to simulated
+      if (useLiveCamera && hasCamera && v && v.readyState >= 2) {
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        // Subtle darken for readability
+        ctx.fillStyle = 'hsla(220, 20%, 8%, 0.35)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (!useLiveCamera && v && v.readyState >= 2) {
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'hsla(220, 20%, 8%, 0.35)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.fillStyle = `hsl(220, 20%, ${7 + Math.sin(t * 0.5) * 1}%)`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
 
       // Grid
       ctx.strokeStyle = 'hsla(217, 91%, 60%, 0.04)';
@@ -142,13 +200,22 @@ export default function AIComputerVisionPage() {
       ctx.font = '11px Inter';
       ctx.fillText(`CV Engine Active | Threshold: ${confidenceThreshold[0]}% | Objects: ${detections.filter((d) => d.confidence >= confidenceThreshold[0]).length}`, 10, 20);
       ctx.fillText(new Date().toLocaleTimeString(), canvas.width - 75, 20);
+      if (!useLiveCamera) {
+        ctx.fillStyle = 'hsla(38, 92%, 50%, 0.9)';
+        ctx.font = '10px Inter';
+        ctx.fillText('Demo video stream (local asset)', 10, 38);
+      } else if (!hasCamera) {
+        ctx.fillStyle = 'hsla(38, 92%, 50%, 0.9)';
+        ctx.font = '10px Inter';
+        ctx.fillText('Demo feed (no camera permission)', 10, 38);
+      }
 
       animRef.current = requestAnimationFrame(draw);
     };
 
     draw();
     return () => cancelAnimationFrame(animRef.current);
-  }, [confidenceThreshold, showHeatmap, showBoundingBoxes, showZones]);
+  }, [confidenceThreshold, showHeatmap, showBoundingBoxes, showZones, useLiveCamera, hasCamera]);
 
   return (
     <div className="space-y-4">
@@ -160,6 +227,17 @@ export default function AIComputerVisionPage() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         <div className="lg:col-span-3">
           <div className="glass-card overflow-hidden">
+            {/* Hidden video: webcam or local demo source for canvas background */}
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className="hidden"
+              controls={false}
+              controlsList="nodownload noremoteplayback noplaybackrate"
+              disablePictureInPicture
+              onContextMenu={(e) => e.preventDefault()}
+            />
             <canvas ref={canvasRef} width={720} height={420} className="w-full" />
           </div>
         </div>
@@ -168,6 +246,19 @@ export default function AIComputerVisionPage() {
           <div className="glass-card p-4">
             <h3 className="text-sm font-semibold mb-3">⚙️ CV Controls</h3>
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5 text-primary" /> Live Video Feed
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {useLiveCamera && hasCamera ? 'Using webcam (demo)' : useLiveCamera ? 'No camera permission (overlay still runs)' : 'Using local demo video (src/assets/shoplifting.mp4)'}
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setUseLiveCamera((p) => !p)}>
+                  {useLiveCamera ? 'Disable' : 'Enable'}
+                </Button>
+              </div>
               <div>
                 <div className="flex justify-between text-xs mb-2">
                   <span className="text-muted-foreground">Confidence Threshold</span>

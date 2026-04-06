@@ -1,15 +1,78 @@
 import { useStore } from '@/store';
 import { motion } from 'framer-motion';
-import { Monitor, Brain, Eye, Camera, Cog, AlertOctagon, Database, Bell, BarChart3, Activity, TrendingUp, Shield, Zap } from 'lucide-react';
+import { Brain, Eye, Camera, AlertOctagon, Activity, Zap, Download, CalendarDays } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, AreaChart, Area, PieChart, Pie, Cell, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } from 'recharts';
+import { Button } from '@/components/ui/button';
 
 const COLORS = ['hsl(217, 91%, 60%)', 'hsl(262, 83%, 58%)', 'hsl(142, 71%, 45%)', 'hsl(38, 92%, 50%)', 'hsl(0, 84%, 60%)', 'hsl(199, 89%, 48%)'];
 
 export default function AIDashboardPage() {
-  const { alerts, products, transactions } = useStore();
+  const { alerts, transactions } = useStore();
   const activeAlerts = alerts.filter((a) => a.status === 'active').length;
-  const resolvedAlerts = alerts.filter((a) => a.status === 'resolved').length;
   const criticalAlerts = alerts.filter((a) => a.severity === 'critical').length;
+
+  const today = new Date();
+  const dateRangeLabel = `${new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000).toLocaleDateString()} - ${today.toLocaleDateString()}`;
+
+  // "Project analytics" style metrics (derived from store where possible, otherwise mocked)
+  const revenueToday = transactions.reduce((s, t) => s + t.total, 0);
+  const ordersToday = transactions.length;
+  const avgOrderValue = ordersToday ? Math.round((revenueToday / ordersToday) * 100) / 100 : 0;
+  const conversionRate = ordersToday ? Math.min(9.9, Math.max(1.2, (ordersToday / 200) * 100)) : 0; // lightweight placeholder
+
+  const projectKpis = [
+    { label: 'Revenue (Today)', value: `$${revenueToday.toFixed(2)}`, sub: `${ordersToday} orders`, color: 'text-primary' },
+    { label: 'Avg Order Value', value: `$${avgOrderValue.toFixed(2)}`, sub: 'POS activity', color: 'text-success' },
+    { label: 'Active Alerts', value: `${activeAlerts}`, sub: `${criticalAlerts} critical`, color: 'text-destructive' },
+    { label: 'Conversion Rate', value: `${conversionRate.toFixed(1)}%`, sub: 'Estimated', color: 'text-warning' },
+  ];
+
+  const genderDistribution = [
+    { name: 'Male', value: 58 },
+    { name: 'Female', value: 39 },
+    { name: 'Other', value: 3 },
+  ];
+
+  const ageGroupComparison = [
+    { group: '18-24', users: 420 },
+    { group: '25-34', users: 680 },
+    { group: '35-44', users: 510 },
+    { group: '45-54', users: 300 },
+    { group: '55+', users: 190 },
+  ];
+
+  const trafficTrend = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (13 - i));
+    const base = 800 + Math.floor(Math.random() * 250);
+    return {
+      day: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      visitors: base,
+      sessions: Math.floor(base * (0.9 + Math.random() * 0.25)),
+    };
+  });
+
+  const regionDistribution = [
+    { name: 'North', value: 34 },
+    { name: 'South', value: 22 },
+    { name: 'East', value: 28 },
+    { name: 'West', value: 16 },
+  ];
+
+  const topPages = [
+    { page: 'AI Dashboard', views: 1240, trend: '+8%' },
+    { page: 'Live Surveillance', views: 980, trend: '+4%' },
+    { page: 'AI Alerts', views: 910, trend: '+11%' },
+    { page: 'Incident Management', views: 640, trend: '-2%' },
+    { page: 'AI Analytics', views: 590, trend: '+6%' },
+  ];
+
+  const activityLog = [
+    { title: 'Model “Person Detection” ran inference', meta: '2m ago', level: 'info' as const },
+    { title: 'Critical alert generated on cam1', meta: '7m ago', level: 'critical' as const },
+    { title: 'Incident marked as resolved', meta: '18m ago', level: 'success' as const },
+    { title: 'Camera “Storage” offline detected', meta: '34m ago', level: 'warning' as const },
+  ];
 
   const modelPerformance = [
     { name: 'Person Detection', accuracy: 94, speed: 85, reliability: 91 },
@@ -72,11 +135,34 @@ export default function AIDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Brain className="w-7 h-7 text-primary" /> AI Monitoring Dashboard
-        </h1>
-        <p className="text-sm text-muted-foreground">Comprehensive AI system overview & real-time analytics</p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Brain className="w-7 h-7 text-primary" /> AI Monitoring Dashboard
+          </h1>
+          <p className="text-sm text-muted-foreground">Comprehensive AI system overview & real-time analytics</p>
+          <p className="text-xs text-muted-foreground mt-1 flex items-center gap-2">
+            <CalendarDays className="w-3.5 h-3.5" />
+            {dateRangeLabel}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const blob = new Blob([JSON.stringify({ kpis, projectKpis, modelPerformance }, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'ai_dashboard_export.json';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            <Download className="w-4 h-4 mr-1" /> Export
+          </Button>
+        </div>
       </div>
 
       {/* KPIs */}
@@ -91,6 +177,161 @@ export default function AIDashboardPage() {
             <p className="text-[10px] text-muted-foreground/70">{kpi.sub}</p>
           </motion.div>
         ))}
+      </div>
+
+      {/* Project Analytics Overview (from reference dashboard) */}
+      <div className="glass-card p-5">
+        <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
+          <div>
+            <h3 className="text-sm font-semibold">Dashboard Overview</h3>
+            <p className="text-xs text-muted-foreground">High-level analytics modules consolidated into the AI dashboard</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {projectKpis.map((k, i) => (
+            <motion.div
+              key={k.label}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 + i * 0.04 }}
+              className="rounded-xl border border-border/60 bg-secondary/20 p-4"
+            >
+              <p className={`text-xl font-bold ${k.color}`}>{k.value}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{k.label}</p>
+              <p className="text-[10px] text-muted-foreground/70">{k.sub}</p>
+            </motion.div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4">
+            <h4 className="text-xs font-semibold mb-2">Gender Distribution</h4>
+            <ResponsiveContainer width="100%" height={200}>
+              <PieChart>
+                <Pie data={genderDistribution} cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={3} dataKey="value">
+                  {genderDistribution.map((_, idx) => (
+                    <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="grid grid-cols-3 gap-2 mt-1">
+              {genderDistribution.map((g, idx) => (
+                <div key={g.name} className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full" style={{ background: COLORS[idx % COLORS.length] }} />
+                  {g.name}: <span className="text-foreground/80">{g.value}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4 lg:col-span-2">
+            <h4 className="text-xs font-semibold mb-2">Age Group Comparison</h4>
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={ageGroupComparison}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="group" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} />
+                <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} />
+                <Tooltip contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }} />
+                <Bar dataKey="users" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4 lg:col-span-2">
+            <h4 className="text-xs font-semibold mb-2">Web Traffic</h4>
+            <ResponsiveContainer width="100%" height={240}>
+              <LineChart data={trafficTrend}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} interval={2} />
+                <YAxis tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} />
+                <Tooltip contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }} />
+                <Line type="monotone" dataKey="visitors" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="sessions" stroke="hsl(var(--success))" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+            <div className="flex gap-4 mt-2 justify-center">
+              {[{ label: 'Visitors', color: 'bg-primary' }, { label: 'Sessions', color: 'bg-success' }].map((l) => (
+                <span key={l.label} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={`w-2 h-2 rounded-full ${l.color}`} />
+                  {l.label}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4">
+            <h4 className="text-xs font-semibold mb-3">Users by Region</h4>
+            <div className="space-y-3">
+              {regionDistribution.map((r) => (
+                <div key={r.name} className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">{r.name}</span>
+                    <span className="font-medium">{r.value}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${r.value}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4">
+            <h4 className="text-xs font-semibold mb-3">Top Pages / Modules</h4>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border/60">
+                    <th className="text-left p-2 font-medium text-muted-foreground">Page</th>
+                    <th className="text-right p-2 font-medium text-muted-foreground">Views</th>
+                    <th className="text-right p-2 font-medium text-muted-foreground">Trend</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topPages.map((p) => (
+                    <tr key={p.page} className="border-b border-border/40 hover:bg-secondary/20">
+                      <td className="p-2 font-medium">{p.page}</td>
+                      <td className="p-2 text-right text-muted-foreground">{p.views.toLocaleString()}</td>
+                      <td className={`p-2 text-right text-xs ${p.trend.startsWith('-') ? 'text-destructive' : 'text-success'}`}>{p.trend}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border/60 bg-card/40 p-4">
+            <h4 className="text-xs font-semibold mb-3">Activity Log</h4>
+            <div className="space-y-2">
+              {activityLog.map((a) => (
+                <div
+                  key={a.title}
+                  className={`p-3 rounded-lg border text-sm ${
+                    a.level === 'critical'
+                      ? 'bg-destructive/5 border-destructive/20'
+                      : a.level === 'warning'
+                        ? 'bg-warning/5 border-warning/20'
+                        : a.level === 'success'
+                          ? 'bg-success/5 border-success/20'
+                          : 'bg-info/5 border-info/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-medium truncate">{a.title}</p>
+                    <span className="text-[10px] text-muted-foreground flex-shrink-0">{a.meta}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Main Charts Row */}
