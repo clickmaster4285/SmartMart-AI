@@ -4,7 +4,7 @@ import { NavLink as RouterNavLink, useLocation } from 'react-router-dom';
 import {
   ShoppingCart, LayoutDashboard, Package, Users, Camera, Bell,
   Settings, ChevronLeft, ChevronRight, Shield, Zap, ChevronDown,
-  Brain, Eye, Cpu, BookOpen, AlertOctagon, Database, BarChart3,
+  Brain, Eye, Cpu, AlertOctagon, Database, BarChart3,
   Activity, Monitor, Cog
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -191,9 +191,6 @@ export default function AppSidebar() {
       {/* Header */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center flex-shrink-0">
-            <Zap className="w-4 h-4 text-primary-foreground" />
-          </div>
           <AnimatePresence>
             {sidebarOpen && (
               <motion.span
